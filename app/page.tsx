@@ -31,7 +31,6 @@ export default function Home() {
   return (
     <Wrapper>
       <div>
-        {/* You can open the modal using document.getElementById('ID').showModal() method */}
         <button
           className="btn"
           onClick={() =>
