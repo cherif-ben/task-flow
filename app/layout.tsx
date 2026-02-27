@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 
 import "./globals.css";
 import { ClerkProvider } from "@clerk/nextjs";
+import UserInitializer from "./components/UserInitializer";
 
 
 
@@ -19,7 +20,7 @@ export default function RootLayout({
     <ClerkProvider>
       <html lang="en" data-theme="light">
         <body>
-        
+          <UserInitializer />
           {children}
         </body>
       </html>

@@ -1,3 +1,4 @@
+
 import AuthWrapper from '@/app/components/AuthWrapper'
 import { SignUp } from '@clerk/nextjs'
 

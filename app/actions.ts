@@ -87,9 +87,9 @@ export async function getProjectsCreatedByUser(email: string) {
             }
         })
 
-        const formattedProjects = projects.map((project: { users: { user: any; }[]; }) => ({
+        const formattedProjects = projects.map((project) => ({
             ...project,
-            users: project.users.map((userEntry: { user: any; }) => userEntry.user)
+            users: project.users.map((userEntry) => userEntry.user)
         }))
 
         return formattedProjects
@@ -190,9 +190,9 @@ export async function getProjectsAssociatedWithUser(email: string) {
 
         })
 
-        const formattedProjects = projects.map((project: { users: { user: any; }[]; }) => ({
+        const formattedProjects = projects.map((project) => ({
             ...project,
-            users: project.users.map((userEntry: { user: any; }) => userEntry.user)
+            users: project.users.map((userEntry) => userEntry.user)
         }))
 
         return formattedProjects
@@ -258,7 +258,7 @@ export async function getProjectUsers(idProject: string) {
 
         })
 
-        const users = projectWithUsers?.users.map(((projectUser: { user: any; }) => projectUser.user)) || []
+        const users = projectWithUsers?.users.map((projectUser => projectUser.user)) || []
         return users
 
     } catch (error) {
