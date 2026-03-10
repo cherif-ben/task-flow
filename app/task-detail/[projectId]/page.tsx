@@ -2,6 +2,8 @@
 import {
   getProjectInfo,
   getTaskDetails,
+  markTaskAssignmentAsViewed,
+  markTaskCompletionAsViewed,
   updateTaskStatus,
 } from "../../actions";
 import EmptyState from "../../components/EmptyState";
@@ -10,19 +12,19 @@ import Wrapper from "../../components/Wrapper";
 import { Project, Task } from "../../../type";
 import { X } from "lucide-react";
 import Link from "next/link";
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import ReactQuill from "react-quill-new";
 import { toast } from "react-toastify";
 import "react-quill-new/dist/quill.snow.css";
 import { useUser } from "@clerk/nextjs";
 
-const page = ({ params }: { params: Promise<{ taskId: string }> }) => {
+const Page = ({ params }: { params: Promise<{ projectId: string }> }) => {
   const { user } = useUser();
   const email = user?.primaryEmailAddress?.emailAddress;
+  const normalizedEmail = email?.toLowerCase() || "";
 
   const [task, setTask] = useState<Task | null>(null);
   const [taskId, setTaskId] = useState<string>("");
-  const [projectId, setProjectId] = useState("");
   const [project, setProject] = useState<Project | null>(null);
   const [status, setStatus] = useState("");
   const [realStatus, setRealStatus] = useState("");
@@ -41,42 +43,42 @@ const page = ({ params }: { params: Promise<{ taskId: string }> }) => {
     ],
   };
 
-  const fetchInfos = async (taskId: string) => {
+  const fetchProject = useCallback(async (projectId: string) => {
+    try {
+      const project = await getProjectInfo(projectId, false);
+      setProject(project);
+    } catch {
+      toast.error("Erreur lors du chargement du projet");
+    }
+  }, []);
+
+  const fetchInfos = useCallback(async (taskId: string) => {
     try {
       const task = await getTaskDetails(taskId);
       setTask(task);
       setStatus(task.status);
       setRealStatus(task.status);
       fetchProject(task.projectId);
-    } catch (error) {
+    } catch {
       toast.error("Erreur lors du chargement des détails de la tâche.");
     }
-  };
-
-  const fetchProject = async (projectId: string) => {
-    try {
-      const project = await getProjectInfo(projectId, false);
-      setProject(project);
-    } catch (error) {
-      toast.error("Erreur lors du chargement du projet");
-    }
-  };
+  }, [fetchProject]);
 
   useEffect(() => {
     const getId = async () => {
       const resolvedParams = await params;
-      setTaskId(resolvedParams.taskId);
-      fetchInfos(resolvedParams.taskId);
+      setTaskId(resolvedParams.projectId);
+      void fetchInfos(resolvedParams.projectId);
     };
-    getId();
-  }, [params]);
+    void getId();
+  }, [params, fetchInfos]);
 
   const changeStatus = async (taskId: string, newStatus: string) => {
     try {
-      await updateTaskStatus(taskId, newStatus);
-      fetchInfos(taskId);
-    } catch (error) {
-      toast.error("Erreur lors du changement de status");
+      await updateTaskStatus(taskId, newStatus, undefined, normalizedEmail);
+      void fetchInfos(taskId);
+    } catch {
+      toast.error("Erreur lors du changement de statut");
     }
   };
 
@@ -84,30 +86,34 @@ const page = ({ params }: { params: Promise<{ taskId: string }> }) => {
     const newStatus = event.target.value;
     setStatus(newStatus);
     const modal = document.getElementById("my_modal_3") as HTMLDialogElement;
-    if (newStatus == "To Do" || newStatus == "In Progress") {
-      changeStatus(taskId, newStatus);
-      toast.success("Status changé");
-      modal.close();
+    if (newStatus === "To Do" || newStatus === "In Progress") {
+      void changeStatus(taskId, newStatus);
+      toast.success("Statut changé");
+      if (modal) {
+        modal.close();
+      }
     } else {
-      modal.showModal();
+      if (modal) {
+        modal.showModal();
+      }
     }
   };
 
   const closeTask = async (newStatus: string) => {
     const modal = document.getElementById("my_modal_3") as HTMLDialogElement;
     try {
-      if (solution != "") {
-        await updateTaskStatus(taskId, newStatus, solution);
-        fetchInfos(taskId);
+      if (solution.trim() !== "") {
+        await updateTaskStatus(taskId, newStatus, solution, normalizedEmail);
+        void fetchInfos(taskId);
         if (modal) {
           modal.close();
         }
-        toast.success("Tache cloturée");
+        toast.success("Tâche clôturée");
       } else {
         toast.error("Il manque une solution");
       }
-    } catch (error) {
-      toast.error("Erreur lors du changement de status");
+    } catch {
+      toast.error("Erreur lors du changement de statut");
     }
   };
 
@@ -128,6 +134,12 @@ const page = ({ params }: { params: Promise<{ taskId: string }> }) => {
     };
   }, [status, realStatus]);
 
+  useEffect(() => {
+    if (!task || !email) return;
+    void markTaskAssignmentAsViewed(task.id, email);
+    void markTaskCompletionAsViewed(task.id, email);
+  }, [task, email]);
+
   return (
     <Wrapper>
       {task ? (
@@ -143,7 +155,7 @@ const page = ({ params }: { params: Promise<{ taskId: string }> }) => {
             </div>
             <div className="p-5 border border-base-300 rounded-xl w-full md:w-fit my-4">
               <UserInfo
-                role="Asigné à"
+                role="Assigné à"
                 email={task.user?.email || null}
                 name={task.user?.name || null}
               />
@@ -154,7 +166,7 @@ const page = ({ params }: { params: Promise<{ taskId: string }> }) => {
 
           <div className="flex justify-between items-center mb-4">
             <span>
-              A livré le
+              À livrer le
               <div className="badge badge-ghost ml-2">
                 {" "}
                 {task?.dueDate?.toLocaleDateString()}
@@ -165,9 +177,13 @@ const page = ({ params }: { params: Promise<{ taskId: string }> }) => {
                 value={status}
                 onChange={handleStatusChange}
                 className="select select-sm select-bordered select-primary focus:outline-none ml-3"
-                disabled={status == "Done" || task.user?.email !== email}
+                disabled={
+                  status === "Done" ||
+                  (task.user?.email?.toLowerCase() !== normalizedEmail &&
+                    task.createdBy?.email?.toLowerCase() !== normalizedEmail)
+                }
               >
-                <option value="To Do">A faire</option>
+                <option value="To Do">À faire</option>
                 <option value="In Progress">En cours</option>
                 <option value="Done">Terminée</option>
               </select>
@@ -178,7 +194,7 @@ const page = ({ params }: { params: Promise<{ taskId: string }> }) => {
             <div className="flex md:justify-between md:items-center flex-col md:flex-row">
               <div className="p-5 border border-base-300 rounded-xl w-full md:w-fit md:mb-4 ">
                 <UserInfo
-                  role="Créer par"
+                  role="Créé par"
                   email={task.createdBy?.email || null}
                   name={task.createdBy?.name || null}
                 />
@@ -216,20 +232,20 @@ const page = ({ params }: { params: Promise<{ taskId: string }> }) => {
             <div className="modal-box">
               <form method="dialog">
                 {/* if there is a button in form, it will close the modal */}
-                <button className="btn btn-sm btn-circle btn-ghost absolute right-2 top-2">
+                <button type="submit" className="btn btn-sm btn-circle btn-ghost absolute right-2 top-2">
                   <X size={16} />
                 </button>
               </form>
-              <h3 className="font-bold text-lg">C'est quoi la solutions ?</h3>
+              <h3 className="font-bold text-lg">Quelle est la solution ?</h3>
               <p className="py-4">Décrivez ce que vous avez fait exactement</p>
 
               <ReactQuill
-                placeholder="Decrivez la solution"
+                placeholder="Décrivez la solution"
                 value={solution}
                 modules={modules}
                 onChange={setSolution}
               />
-              <button onClick={() => closeTask(status)} className="btn mt-4">
+              <button type="button" onClick={() => closeTask(status)} className="btn mt-4">
                 {" "}
                 Terminé(e)
               </button>
@@ -247,4 +263,4 @@ const page = ({ params }: { params: Promise<{ taskId: string }> }) => {
   );
 };
 
-export default page;
+export default Page;

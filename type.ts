@@ -2,7 +2,7 @@ import {
   Project as PrismaProject,
   Task as PrismaTask,
   User,
-} from "./app/generated/prisma/client";
+} from "./lib/generated/prisma";
 
 // Fusion du type PrismaProject avec vos propriétés supplémentaires
 export type Project = PrismaProject & {
@@ -26,4 +26,5 @@ export type Project = PrismaProject & {
 export type Task = PrismaTask & {
   user?: User | null;
   createdBy?: User | null;
+  project?: Project | null;
 };

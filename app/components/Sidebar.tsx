@@ -1,14 +1,15 @@
 "use client"
 
-import React, { useState } from "react";
-import { LayoutDashboard, FolderGit2, ListTodo, Settings, LogOut, Menu, X } from "lucide-react";
+import React, { useEffect, useState } from "react";
+import { LayoutDashboard, FolderGit2, ListTodo, LogOut, Menu, X } from "lucide-react";
 import Link from "next/link";
-import { useUser } from "@clerk/nextjs";
+import { useClerk, useUser } from "@clerk/nextjs";
 import { usePathname } from "next/navigation";
 
 const Sidebar = () => {
   const [isOpen, setIsOpen] = useState(false);
   const { user } = useUser();
+  const { signOut } = useClerk();
   const pathname = usePathname();
 
   const toggleSidebar = () => {
@@ -18,6 +19,25 @@ const Sidebar = () => {
   const closeSidebar = () => {
     setIsOpen(false);
   };
+
+  useEffect(() => {
+    if (!isOpen) return;
+
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+
+    const onEsc = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setIsOpen(false);
+      }
+    };
+
+    window.addEventListener("keydown", onEsc);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      window.removeEventListener("keydown", onEsc);
+    };
+  }, [isOpen]);
 
   const menuItems = [
     {
@@ -32,16 +52,31 @@ const Sidebar = () => {
     },
     {
       label: "Mes Tâches",
-      href: "/general-projects",
+      href: "/my-tasks",
       icon: <ListTodo size={20} />
     },
   ];
+
+  const isItemActive = (href: string) => {
+    if (href === "/general-projects") {
+      return pathname === "/general-projects" || pathname.startsWith("/project/");
+    }
+    if (href === "/my-tasks") {
+      return pathname === "/my-tasks" || pathname.startsWith("/task-detail/");
+    }
+    if (href === "/dashboard") {
+      return pathname === "/dashboard" || pathname.startsWith("/completed-tasks") || pathname.startsWith("/collaborators");
+    }
+    return pathname === href;
+  };
 
   return (
     <>
       {/* Toggle Button for Mobile */}
       <button
-        className="fixed top-4 left-4 z-50 md:hidden btn btn-circle btn-ghost"
+        type="button"
+        aria-label={isOpen ? "Fermer le menu" : "Ouvrir le menu"}
+        className="fixed top-3 left-3 z-50 md:hidden btn btn-circle btn-sm bg-base-100/90 backdrop-blur border border-base-300 shadow"
         onClick={toggleSidebar}
       >
         {isOpen ? <X size={24} /> : <Menu size={24} />}
@@ -57,29 +92,33 @@ const Sidebar = () => {
 
       {/* Sidebar */}
       <aside
-        className={`fixed left-0 top-0 h-screen w-64 bg-base-200 border-r border-base-300 transition-transform duration-300 z-40 md:relative md:translate-x-0 md:z-auto flex flex-col ${
+        className={`fixed left-0 top-0 h-screen w-[85vw] max-w-72 bg-base-100/85 backdrop-blur-xl border-r border-base-300/70 shadow-xl transition-transform duration-300 z-40 md:sticky md:top-0 md:shadow-none md:w-20 lg:w-64 md:translate-x-0 md:z-auto flex flex-col ${
           isOpen ? "translate-x-0" : "-translate-x-full"
         }`}
       >
         {/* Logo/Brand */}
-        <div className="p-6 border-b border-base-300">
-          <h1 className="text-2xl font-bold text-primary">TaskFlow</h1>
-          <p className="text-xs text-gray-500 mt-1">Gestion de projets</p>
+        <div className="p-4 lg:p-6 border-b border-base-300">
+          <h1 className="font-black tracking-tight text-primary md:text-center lg:text-left leading-none">
+            <span className="text-xl sm:text-2xl md:hidden lg:inline">TaskFlow</span>
+            <span className="hidden md:inline lg:hidden text-lg">TF</span>
+          </h1>
+          <p className="text-xs text-base-content/60 mt-1 hidden lg:block">Gestion de projets</p>
         </div>
 
         {/* Navigation Menu */}
         <nav className="flex-1 p-4 space-y-2">
           {menuItems.map((item) => {
-            const isActive = pathname === item.href;
+            const isActive = isItemActive(item.href);
             return (
               <Link
                 key={item.label}
                 href={item.href}
                 onClick={closeSidebar}
-                className={`flex items-center gap-3 px-4 py-3 rounded-lg transition-all duration-200 ${isActive ? "bg-primary text-white" : "text-gray-700 hover:bg-base-300 hover:text-primary"}`}
+                title={item.label}
+                className={`flex items-center md:justify-center lg:justify-start gap-3 px-4 py-3 rounded-xl transition-all duration-200 ${isActive ? "bg-primary text-primary-content shadow-md" : "text-base-content/80 hover:bg-base-200 hover:text-primary"}`}
               >
                 {item.icon}
-                <span className="font-medium">{item.label}</span>
+                <span className="font-medium md:hidden lg:inline">{item.label}</span>
               </Link>
             );
           })}
@@ -90,19 +129,27 @@ const Sidebar = () => {
 
         {/* User Section */}
         <div className="p-4 space-y-3">
-          <div className="bg-base-100 rounded-lg p-3">
-            <p className="text-xs text-gray-500">Connecté en tant que</p>
-            <p className="text-sm font-semibold text-gray-800 truncate">
+          <div className="bg-base-100/80 border border-base-300 rounded-xl p-3">
+            <p className="text-xs text-base-content/60 hidden lg:block">Connecté en tant que</p>
+            <p className="text-sm font-semibold text-base-content truncate hidden lg:block">
               {user?.firstName || "Utilisateur"}
             </p>
-            <p className="text-xs text-gray-500 truncate">
+            <p className="text-xs text-base-content/60 truncate hidden lg:block">
               {user?.primaryEmailAddress?.emailAddress || ""}
+            </p>
+            <p className="text-xs font-semibold text-base-content/80 text-center lg:hidden">
+              {user?.firstName || "User"}
             </p>
           </div>
 
-          <button className="w-full flex items-center gap-2 px-4 py-2 rounded-lg text-gray-700 hover:bg-base-300 hover:text-error transition-all duration-200">
+          <button
+            type="button"
+            onClick={() => signOut({ redirectUrl: "/sign-in" })}
+            title="Déconnexion"
+            className="w-full flex items-center justify-center lg:justify-start gap-2 px-4 py-2 rounded-xl text-base-content/80 hover:bg-base-200 hover:text-error transition-all duration-200"
+          >
             <LogOut size={18} />
-            <span className="font-medium">Déconnexion</span>
+            <span className="font-medium md:hidden lg:inline">Déconnexion</span>
           </button>
         </div>
       </aside>

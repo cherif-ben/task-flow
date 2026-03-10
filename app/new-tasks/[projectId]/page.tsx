@@ -3,7 +3,7 @@
 import { createTask, getProjectInfo, getProjectUsers } from "@/app/actions";
 import AssignTask from "@/app/components/AssignTask";
 import Wrapper from "@/app/components/Wrapper";
-import { User } from "@/app/generated/prisma/client";
+import { User } from "@/lib/generated/prisma";
 import { Project } from "@/type";
 import { useUser } from "@clerk/nextjs";
 import Link from "next/link";
@@ -11,17 +11,17 @@ import { useRouter } from "next/navigation";
 import React, { useEffect, useState } from "react";
 import { toast } from "react-toastify";
 
-const page = ({ params }: { params: Promise<{ projectId: string }> }) => {
+const Page = ({ params }: { params: Promise<{ projectId: string }> }) => {
   const { user } = useUser();
   const email = user?.primaryEmailAddress?.emailAddress as string;
   const [projectId, setProjectId] = useState("");
   const [project, setProject] = useState<Project | null>(null);
   const [usersProject, setUsersProject] = useState<User[]>([]);
-  const [selectedUser, setSelectedUser] = useState<User | null>(null);
+  const [selectedEmails, setSelectedEmails] = useState<string[]>([]);
   const [dueDate, setDueDate] = useState<Date | null>(null);
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
-  const rooter = useRouter();
+  const router = useRouter();
 
   const fetchInfos = async (projectId: string) => {
     try {
@@ -39,17 +39,23 @@ const page = ({ params }: { params: Promise<{ projectId: string }> }) => {
     const getId = async () => {
       const resolvedParams = await params;
       setProjectId(resolvedParams.projectId);
-      fetchInfos(resolvedParams.projectId);
+      void fetchInfos(resolvedParams.projectId);
     };
-    getId();
+    void getId();
   }, [params]);
 
-  const handleUserSelect = (user: User) => {
-    setSelectedUser(user);
+  const handleUserSelect = (emails: string[]) => {
+    setSelectedEmails(emails);
+  };
+
+  const handleCollaboratorsUpdated = () => {
+    if (projectId) {
+      void fetchInfos(projectId);
+    }
   };
 
   const handleSubmit = async () => {
-    if (!name || !projectId || !selectedUser || !description || !dueDate) {
+    if (!name || !projectId || selectedEmails.length === 0 || !description || !dueDate) {
       toast.error("Veuillez remplir tous les champs obligatoires");
       return;
     }
@@ -60,9 +66,10 @@ const page = ({ params }: { params: Promise<{ projectId: string }> }) => {
         dueDate,
         projectId,
         email,
-        selectedUser.email,
+        selectedEmails,
       );
-      rooter.push(`/project/${projectId}`);
+      toast.success(`Tâche assignée à ${selectedEmails.length} collaborateur(s)`);
+      router.push(`/project/${projectId}`);
     } catch (error) {
       toast.error(
         "Une erreur est survenue lors de la création de la tâche." + error,
@@ -91,7 +98,10 @@ const page = ({ params }: { params: Promise<{ projectId: string }> }) => {
             <AssignTask
               users={usersProject}
               projectId={projectId}
+              requesterEmail={email}
+              canManageCollaborators={project?.createdBy?.email === email}
               onAssignTask={handleUserSelect}
+              onCollaboratorsUpdated={handleCollaboratorsUpdated}
             />
             <div className="flex flex-col gap-3 mt-4">
               <div>
@@ -130,12 +140,14 @@ const page = ({ params }: { params: Promise<{ projectId: string }> }) => {
             </div>
             <div className="flex flex-col sm:flex-row justify-end gap-2 mt-4">
               <button
-                onClick={() => rooter.push(`/project/${projectId}`)}
+                type="button"
+                onClick={() => router.push(`/project/${projectId}`)}
                 className="btn btn-ghost btn-sm sm:btn-md w-full sm:w-auto"
               >
                 Annuler
               </button>
               <button
+                type="button"
                 onClick={handleSubmit}
                 className="btn btn-primary btn-sm sm:btn-md w-full sm:w-auto"
               >
@@ -149,4 +161,4 @@ const page = ({ params }: { params: Promise<{ projectId: string }> }) => {
   );
 };
 
-export default page;
+export default Page;

@@ -5,6 +5,77 @@
   themes: all;
 }
 
+:root {
+  --app-bg-top: #f7fbff;
+  --app-bg-bottom: #eef3ff;
+  --surface-glass: rgba(255, 255, 255, 0.7);
+}
+
+html,
+body {
+  min-height: 100%;
+}
+
+body {
+  background:
+    radial-gradient(circle at 10% 10%, #dbeafe 0%, transparent 35%),
+    radial-gradient(circle at 90% 90%, #d1fae5 0%, transparent 35%),
+    linear-gradient(165deg, var(--app-bg-top), var(--app-bg-bottom));
+  color: hsl(222 47% 12%);
+}
+
+@layer base {
+  h1,
+  h2,
+  h3 {
+    letter-spacing: -0.015em;
+  }
+}
+
+@layer components {
+  .card {
+    border-radius: 1rem;
+    border: 1px solid color-mix(in srgb, currentColor 10%, transparent);
+    backdrop-filter: blur(8px);
+  }
+
+  .modal-box {
+    border-radius: 1rem;
+    border: 1px solid color-mix(in srgb, currentColor 10%, transparent);
+    background: color-mix(in srgb, white 90%, #e5efff 10%);
+    box-shadow: 0 20px 40px rgba(15, 23, 42, 0.12);
+  }
+
+  .btn {
+    border-radius: 0.85rem;
+    font-weight: 600;
+    transition: transform 0.15s ease, box-shadow 0.15s ease;
+  }
+
+  .btn:hover {
+    transform: translateY(-1px);
+  }
+
+  .btn-primary {
+    box-shadow: 0 10px 20px color-mix(in srgb, #2563eb 25%, transparent);
+  }
+
+  .input,
+  .textarea,
+  .select {
+    border-radius: 0.85rem;
+    background: color-mix(in srgb, white 90%, #f1f5ff 10%);
+  }
+
+  .table :where(th, td) {
+    vertical-align: middle;
+  }
+
+  .badge {
+    border-radius: 9999px;
+    font-weight: 600;
+  }
+}
 
 .ql-container {
     background: #fff;

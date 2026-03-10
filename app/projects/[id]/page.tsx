@@ -1,7 +1,7 @@
 "use client";
 
 import { useParams } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useUser } from "@clerk/nextjs";
 
 import { Project, Task } from "../../../type";
@@ -15,6 +15,7 @@ export default function ProjectDetailsPage() {
   const projectId = params?.id as string;
   const { user } = useUser();
   const email = user?.primaryEmailAddress?.emailAddress as string;
+  const normalizedEmail = email?.toLowerCase() || "";
 
   const [project, setProject] = useState<Project | null>(null);
   const [tasks, setTasks] = useState<Task[]>([]);
@@ -24,7 +25,7 @@ export default function ProjectDetailsPage() {
   const [assignToEmail, setAssignToEmail] = useState("");
   const [loading, setLoading] = useState(true);
 
-  const fetchProject = async () => {
+  const fetchProject = useCallback(async () => {
     try {
       if (!projectId || !email) return;
       const data = (await getProjectInfo(projectId, true)) as Project;
@@ -36,13 +37,13 @@ export default function ProjectDetailsPage() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [projectId, email]);
 
   useEffect(() => {
     if (projectId && email) {
-      fetchProject();
+      void fetchProject();
     }
-  }, [projectId, email]);
+  }, [projectId, email, fetchProject]);
 
   const handleAddTask = async () => {
     if (!taskName.trim()) {
@@ -52,22 +53,12 @@ export default function ProjectDetailsPage() {
 
     if (!projectId || !email) {
       toast.error("Projet ou utilisateur non identifié");
-      console.error("projectId:", projectId, "email:", email);
       return;
     }
 
     try {
       const dueDateObj = dueDate ? new Date(dueDate) : null;
-      console.log("Création de tâche avec:", {
-        taskName,
-        taskDescription,
-        projectId,
-        email,
-        dueDate: dueDateObj,
-        assignToEmail,
-      });
-
-      const result = await createTask(
+      await createTask(
         taskName,
         taskDescription,
         dueDateObj,
@@ -76,7 +67,6 @@ export default function ProjectDetailsPage() {
         assignToEmail || undefined,
       );
 
-      console.log("Tâche créée:", result);
       toast.success("Tâche créée avec succès !");
       setTaskName("");
       setTaskDescription("");
@@ -92,11 +82,15 @@ export default function ProjectDetailsPage() {
   };
 
   const handleDeleteTask = async (taskId: string) => {
+    if (!email) {
+      toast.error("Utilisateur non identifié");
+      return;
+    }
     if (confirm("Êtes-vous sûr de vouloir supprimer cette tâche ?")) {
       try {
-        await deleteTaskById(taskId);
+        await deleteTaskById(taskId, email);
         toast.success("Tâche supprimée !");
-        fetchProject();
+        void fetchProject();
       } catch (error) {
         console.error("Erreur lors de la suppression:", error);
         toast.error("Erreur lors de la suppression");
@@ -106,9 +100,9 @@ export default function ProjectDetailsPage() {
 
   const handleStatusChange = async (taskId: string, newStatus: string) => {
     try {
-      await updateTaskStatus(taskId, newStatus);
+      await updateTaskStatus(taskId, newStatus, undefined, normalizedEmail);
       toast.success("Statut mis à jour !");
-      fetchProject();
+      void fetchProject();
     } catch (error) {
       console.error("Erreur lors de la mise à jour du statut:", error);
       toast.error("Erreur lors de la mise à jour");
@@ -199,6 +193,7 @@ export default function ProjectDetailsPage() {
                 </div>
 
                 <button
+                  type="button"
                   onClick={handleAddTask}
                   className="btn btn-primary w-full"
                 >
@@ -231,8 +226,10 @@ export default function ProjectDetailsPage() {
                         </p>
                       </div>
                       <button
+                        type="button"
                         onClick={() => handleDeleteTask(task.id)}
                         className="btn btn-sm btn-ghost text-error"
+                        disabled={task.createdBy?.email !== email}
                       >
                         <Trash2 size={18} />
                       </button>
@@ -245,6 +242,10 @@ export default function ProjectDetailsPage() {
                           handleStatusChange(task.id, e.target.value)
                         }
                         className="select select-bordered select-sm"
+                        disabled={
+                          task.user?.email?.toLowerCase() !== normalizedEmail &&
+                          task.createdBy?.email?.toLowerCase() !== normalizedEmail
+                        }
                       >
                         <option>To Do</option>
                         <option>In Progress</option>
@@ -266,4 +267,3 @@ export default function ProjectDetailsPage() {
     </Wrapper>
   );
 }
-

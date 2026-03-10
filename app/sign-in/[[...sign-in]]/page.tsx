@@ -5,7 +5,9 @@ import { SignIn } from '@clerk/nextjs'
 export default function Page() {
   return (
     <AuthWrapper>
-      <SignIn />
+      <SignIn 
+      afterSignInUrl="/dashboard"
+      afterSignUpUrl="/dashboard"/>
     </AuthWrapper>
   )
 }

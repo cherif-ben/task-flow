@@ -9,6 +9,7 @@
     "lint": "eslint"
   },
   "dependencies": {
+    "@prisma/adapter-better-sqlite3": "^7.4.2",
     "@clerk/nextjs": "^6.38.0",
     "@prisma/client": "^7.4.1",
     "lucide": "^0.575.0",

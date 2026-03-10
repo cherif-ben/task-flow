@@ -1,13 +1,13 @@
 "use client";
 
 
-import { deleteTaskById, getProjectInfo } from "@/app/actions";
+import { deleteProjectById, deleteTaskById, getProjectInfo } from "@/app/actions";
 import EmptyState from "@/app/components/EmptyState";
 import ProjectComponent from "@/app/components/ProjectComponent";
 import TaskComponent from "@/app/components/TaskComponent";
 import UserInfo from "@/app/components/UserInfo";
 import Wrapper from "@/app/components/Wrapper";
-import { Project } from "@/type";
+import { Project, Task } from "@/type";
 import { useUser } from "@clerk/nextjs";
 import {
   CircleCheckBig,
@@ -18,12 +18,14 @@ import {
   UserCheck,
 } from "lucide-react";
 import Link from "next/link";
-import React, { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import React, { useEffect, useMemo, useState } from "react";
 
 import { toast } from "react-toastify";
 
-const page = ({ params }: { params: Promise<{ projectId: string }> }) => {
+const Page = ({ params }: { params: Promise<{ projectId: string }> }) => {
   const { user } = useUser();
+  const router = useRouter();
   const email = user?.primaryEmailAddress?.emailAddress;
 
   const [projectId, setProjectId] = useState("");
@@ -31,12 +33,24 @@ const page = ({ params }: { params: Promise<{ projectId: string }> }) => {
   const [statusFilter, setStatusFilter] = useState<string>("");
 
   const [assignedFilter, setAssignedFilter] = useState<boolean>(false);
-  const [taskCounts, setTaskCounts] = useState({
-    todo: 0,
-    inProgress: 0,
-    done: 0,
-    assigned: 0,
-  });
+  const taskCounts = useMemo(() => {
+    if (!project || !project.tasks || !email) {
+      return {
+        todo: 0,
+        inProgress: 0,
+        done: 0,
+        assigned: 0,
+      };
+    }
+    return {
+      todo: project.tasks.filter((task: Task) => task.status === "To Do").length,
+      inProgress: project.tasks.filter((task: Task) => task.status === "In Progress")
+        .length,
+      done: project.tasks.filter((task: Task) => task.status === "Done").length,
+      assigned: project.tasks.filter((task: Task) => task?.user?.email === email)
+        .length,
+    };
+  }, [project, email]);
 
   const fetchInfos = async (projectId: string) => {
     try {
@@ -51,38 +65,47 @@ const page = ({ params }: { params: Promise<{ projectId: string }> }) => {
     const getId = async () => {
       const resolvedParams = await params;
       setProjectId(resolvedParams.projectId);
-      fetchInfos(resolvedParams.projectId);
+      void fetchInfos(resolvedParams.projectId);
     };
-    getId();
+    void getId();
   }, [params]);
 
-  useEffect(() => {
-    if (project && project.tasks && email) {
-      const counts = {
-        todo: project.tasks.filter((task) => task.status === "To Do").length,
-        inProgress: project.tasks.filter((task) => task.status == "In Progress")
-          .length,
-        done: project.tasks.filter((task) => task.status == "Done").length,
-        assigned: project.tasks.filter((task) => task?.user?.email == email)
-          .length,
-      };
-      setTaskCounts(counts);
-    }
-  }, [project]);
-
-  const filteredTasks = project?.tasks?.filter((task) => {
-    const statusMatch = !statusFilter || task.status == statusFilter;
-    const assignedMatch = !assignedFilter || task?.user?.email == email;
+  const filteredTasks = project?.tasks?.filter((task: Task) => {
+    const statusMatch = !statusFilter || task.status === statusFilter;
+    const assignedMatch = !assignedFilter || task?.user?.email === email;
     return statusMatch && assignedMatch;
   });
+  const isProjectAdmin = Boolean(
+    project?.createdBy?.email &&
+      email &&
+      project.createdBy.email.toLowerCase() === email.toLowerCase(),
+  );
 
   const deleteTask = async (taskId: string) => {
     try {
-      await deleteTaskById(taskId);
-      fetchInfos(projectId);
-      toast.success("Tache supprimée !");
+      if (!email) {
+        toast.error("Utilisateur non identifié");
+        return;
+      }
+      await deleteTaskById(taskId, email);
+      void fetchInfos(projectId);
+      toast.success("Tâche supprimée !");
     } catch (error) {
-      toast.error("Error Task project");
+      toast.error(error instanceof Error ? error.message : "Erreur lors de la suppression de la tâche");
+    }
+  };
+
+  const deleteProject = async (id: string) => {
+    try {
+      if (!email) {
+        toast.error("Utilisateur non identifié");
+        return;
+      }
+      await deleteProjectById(id, email);
+      toast.success("Projet supprimé !");
+      router.push("/dashboard");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Erreur lors de la suppression du projet");
     }
   };
 
@@ -102,18 +125,20 @@ const page = ({ params }: { params: Promise<{ projectId: string }> }) => {
             {project && (
               <ProjectComponent
                 project={project}
-                admin={0}
+                admin={project.createdBy?.email === email ? 1 : 0}
                 style={false}
+                onDelete={deleteProject}
               ></ProjectComponent>
             )}
           </div>
         </div>
 
         <div className="col-span-1 lg:col-span-3 mt-4 lg:mt-0">
-            <div className="flex flex-col sm:flex-row sm:justify-between gap-3 mb-4">
-            <div className="flex flex-col">
-              <div className="space-x-2 mt-2">
+            <div className="flex flex-col lg:flex-row lg:justify-between lg:items-start gap-3 mb-4">
+            <div className="flex flex-col gap-2">
+              <div className="flex flex-wrap gap-2 mt-2">
                 <button
+                  type="button"
                   onClick={() => {
                     setStatusFilter("");
                     setAssignedFilter(false);
@@ -125,15 +150,17 @@ const page = ({ params }: { params: Promise<{ projectId: string }> }) => {
                 </button>
 
                 <button
+                  type="button"
                   onClick={() => {
                     setStatusFilter("To Do");
                   }}
                   className={`btn btn-sm ${statusFilter === "To Do" ? "btn-primary" : ""}`}
                 >
-                  <ListTodo className="w-4" />A faire ({taskCounts.todo})
+                  <ListTodo className="w-4" />À faire ({taskCounts.todo})
                 </button>
 
                 <button
+                  type="button"
                   onClick={() => {
                     setStatusFilter("In Progress");
                   }}
@@ -143,18 +170,20 @@ const page = ({ params }: { params: Promise<{ projectId: string }> }) => {
                   En cours ({taskCounts.inProgress})
                 </button>
               </div>
-              <div className="space-x-2 mt-2">
+              <div className="flex flex-wrap gap-2 mt-2">
                 <button
+                  type="button"
                   onClick={() => {
                     setStatusFilter("Done");
                   }}
                   className={`btn btn-sm ${statusFilter === "Done" ? "btn-primary" : ""}`}
                 >
                   <CircleCheckBig className="w-4" />
-                  Finis ({taskCounts.done})
+                  Terminées ({taskCounts.done})
                 </button>
 
                 <button
+                  type="button"
                   onClick={() => {
                     setAssignedFilter(!assignedFilter);
                   }}
@@ -167,7 +196,7 @@ const page = ({ params }: { params: Promise<{ projectId: string }> }) => {
             </div>
             <Link
               href={`/new-tasks/${projectId}`}
-              className="btn btn-sm mt-2 md:mt-0"
+              className="btn btn-sm mt-2 lg:mt-0 w-full lg:w-auto"
             >
               Nouvelle tâche
               <CopyPlus className="w-4" />
@@ -175,25 +204,27 @@ const page = ({ params }: { params: Promise<{ projectId: string }> }) => {
           </div>
           <div className="mt-6 border border-base-300 p-5 shadow-sm rounded-xl">
             {filteredTasks && filteredTasks.length > 0 ? (
-              <div className="overflow-auto">
-                <table className="table table-lg">
+              <div className="overflow-x-auto">
+                <table className="table table-sm sm:table-md lg:table-lg min-w-[860px]">
                   <thead>
                     <tr>
                       <th></th>
                       <th>Titre</th>
-                      <th>Assigné à</th>
-                      <th className="hidden md:flex">A livré le</th>
+                      <th className="hidden sm:table-cell">Assigné à</th>
+                      <th className="hidden md:table-cell">À livrer le</th>
+                      <th className="hidden lg:table-cell">Créée par</th>
                       <th>Actions</th>
                     </tr>
                   </thead>
                   <tbody className="w-fit">
-                    {filteredTasks.map((task, index) => (
+                    {filteredTasks.map((task: Task, index: number) => (
                       <tr key={task.id} className="border-t last:border-none">
                         <TaskComponent
                           task={task}
                           index={index}
                           onDelete={deleteTask}
                           email={email}
+                          isProjectAdmin={isProjectAdmin}
                         />
                       </tr>
                     ))}
@@ -214,4 +245,4 @@ const page = ({ params }: { params: Promise<{ projectId: string }> }) => {
   );
 };
 
-export default page;
+export default Page;
